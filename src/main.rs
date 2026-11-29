@@ -122,16 +122,12 @@ fn encode_subcommand() -> Command {
         Arg::new("input")
             .help("Specify an input.")
             .long_help("Specify an input. The type of this input is given by the input method.")
-            .short('i')
-            .long("input")
             .index(1)
             .required(true),
         //If output is not set, outputs will be given over stdout
         Arg::new("output")
             .help("Specify an output file.")
-            .long("Specify an output file. If this is left empty, operation outputs will be given over stdout.")
-            .short('o')
-            .long("output")
+            .long_help("Specify an output file. If this is left empty, operation outputs will be given over stdout.")
             .index(2)
             .required(false),
     ])
@@ -221,16 +217,12 @@ fn decode_subcommand() -> Command {
             .help("Specify an input.")
             .long_help("Specify an input file. If no file is given, you will be asked at runtime to provide an image over the standard input.")
             .index(1)
-            .short('i')
-            .long("input")
             .required(false),
         //If output is not set, outputs will be given over stdout
         Arg::new("output")
             .help("Specify an output file.")
             .long_help("Specify an output file. If this is left empty, operation outputs will be given over stdout.")
             .index(2)
-            .short('o')
-            .long("output")
             .required(false),
     ])
 }
