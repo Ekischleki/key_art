@@ -1,3 +1,4 @@
+use core::num;
 use std::array;
 
 use fractional_bitstream::{
@@ -92,11 +93,7 @@ impl<'a> EncodingArt<'a> {
             for i in 0..(2 * grid_size) {
                 let x = i;
                 let y = grid_size - 1;
-                let weighted_avg = Self::apply_kernel(
-                    &grid,
-                    (x as isize, y as isize),
-                    (grid_size / 2).clamp(1, 5) as isize,
-                );
+                let weighted_avg = Self::apply_kernel(&grid, (x as isize, y as isize), 1 as isize);
                 let distr = Self::gen_distr(weighted_avg, total_empty, total_tiles);
                 let brightness = ref_grid[x][y];
                 //println!("{:#?}\n{brightness}", distr);
@@ -110,11 +107,7 @@ impl<'a> EncodingArt<'a> {
             for i in (0..grid_size - 1).rev() {
                 let x = 2 * grid_size - 2;
                 let y = i;
-                let weighted_avg = Self::apply_kernel(
-                    &grid,
-                    (x as isize, y as isize),
-                    (grid_size / 2).clamp(1, 3) as isize,
-                );
+                let weighted_avg = Self::apply_kernel(&grid, (x as isize, y as isize), 1);
                 let distr = Self::gen_distr(weighted_avg, total_empty, total_tiles);
                 let brightness = ref_grid[x][y];
                 encoder.write_distr(&distr, brightness);
@@ -127,11 +120,7 @@ impl<'a> EncodingArt<'a> {
             for i in (0..grid_size - 1).rev() {
                 let x = 2 * grid_size - 1;
                 let y = i;
-                let weighted_avg = Self::apply_kernel(
-                    &grid,
-                    (x as isize, y as isize),
-                    (grid_size / 2).clamp(1, 3) as isize,
-                );
+                let weighted_avg = Self::apply_kernel(&grid, (x as isize, y as isize), 1);
                 let distr = Self::gen_distr(weighted_avg, total_empty, total_tiles);
                 let brightness = ref_grid[x][y];
                 encoder.write_distr(&distr, brightness);
@@ -173,11 +162,7 @@ impl<'a> EncodingArt<'a> {
             for i in 0..(2 * grid_size) {
                 let x = i;
                 let y = grid_size - 1;
-                let weighted_avg = Self::apply_kernel(
-                    &grid,
-                    (x as isize, y as isize),
-                    (grid_size / 2).clamp(1, 5) as isize,
-                );
+                let weighted_avg = Self::apply_kernel(&grid, (x as isize, y as isize), 1);
                 let distr = Self::gen_distr(weighted_avg, total_empty, total_tiles);
                 let brightness = self.stream.get_from_distr(&distr);
                 //println!("{:#?}\n{brightness}", distr);
@@ -190,11 +175,7 @@ impl<'a> EncodingArt<'a> {
             for i in (0..grid_size - 1).rev() {
                 let x = 2 * grid_size - 2;
                 let y = i;
-                let weighted_avg = Self::apply_kernel(
-                    &grid,
-                    (x as isize, y as isize),
-                    (grid_size / 2).clamp(1, 3) as isize,
-                );
+                let weighted_avg = Self::apply_kernel(&grid, (x as isize, y as isize), 1);
                 let distr = Self::gen_distr(weighted_avg, total_empty, total_tiles);
                 let brightness = self.stream.get_from_distr(&distr);
                 grid[x][y] = GridPixel::Val(brightness);
@@ -206,11 +187,7 @@ impl<'a> EncodingArt<'a> {
             for i in (0..grid_size - 1).rev() {
                 let x = 2 * grid_size - 1;
                 let y = i;
-                let weighted_avg = Self::apply_kernel(
-                    &grid,
-                    (x as isize, y as isize),
-                    (grid_size / 2).clamp(1, 3) as isize,
-                );
+                let weighted_avg = Self::apply_kernel(&grid, (x as isize, y as isize), 1);
                 let distr = Self::gen_distr(weighted_avg, total_empty, total_tiles);
                 let brightness = self.stream.get_from_distr(&distr);
                 grid[x][y] = GridPixel::Val(brightness);
@@ -245,26 +222,56 @@ impl<'a> EncodingArt<'a> {
         buf
     }
 
+    fn gen_weight(dist: &Frac) -> Frac {
+        let dist_sq = dist * dist;
+        let lhs = &dist_sq + &Frac::from_usize(1, 2);
+        let eval_pos = if dist > &Frac::from_usize(1, 2) {
+            dist - &Frac::from_usize(1, 2)
+        } else {
+            &Frac::from_usize(1, 2) - dist
+        };
+        let eval_pos_sq = &eval_pos * &eval_pos;
+        let eval_pos_hyper = &eval_pos_sq * &eval_pos_sq;
+        let rhs = &Frac::one() / &(&eval_pos_hyper + &Frac::from_usize(2, 3));
+        &lhs * &rhs
+    }
+
+    fn frac_to_f64(f: &Frac) -> f64 {
+        let rounded = f.round_nearest(&Frac::from_usize(1, 0xFFFFFF));
+        let denominator: usize = rounded.denominator().try_into().unwrap();
+        let numerator: usize = rounded.numerator().try_into().unwrap();
+        return numerator as f64 / denominator as f64;
+    }
+
     fn gen_distr(f: Frac, total_empty: usize, total_tiles: usize) -> [Frac; BRIGHTNESS_LEVELS] {
+        //println!("----------\nF: {}", Self::frac_to_f64(&f));
+
         let mut res = array::from_fn(|_| Frac::zero());
         let mut total_weight = Frac::zero();
-        for i in 0..BRIGHTNESS_LEVELS {
+        for i in 0..(BRIGHTNESS_LEVELS) {
             let pos = Frac::from_usize(i, 1);
             let dist = if pos > f { &pos - &f } else { &f - &pos };
-            let weight = &(&Frac::one() / &(&dist + &Frac::from_usize(1, 16)))
-                + &Frac::from_usize(4, i * 10 + 1);
+            let weight = Self::gen_weight(&dist); //+ &Frac::from_usize(4, i * 10 + 1);
             let weight = weight.round_nearest(&Frac::from_usize(1, 0xFF));
             total_weight = &total_weight + &weight;
             res[i] = weight;
         }
-        if f == Frac::zero() && Frac::from_usize(total_empty, total_tiles) > Frac::from_usize(4, 5)
-        {
-            res[1] = &res[1] + &Frac::from_usize(1000, 1);
-            total_weight = &total_weight + &Frac::from_usize(1000, 1);
-        }
+        let empty_boost = if f == Frac::zero() {
+            Frac::from_usize(15, 1)
+        } else {
+            let boost = &Frac::one() / &(&f * &f);
+            if boost > Frac::from_usize(3, 0) {
+                Frac::from_usize(3, 0)
+            } else {
+                boost
+            }
+        };
+        res[0] = &res[0] + &empty_boost;
+        total_weight = &total_weight + &empty_boost;
         for f in &mut res {
+            //print!("{}", Self::frac_to_f64(f));
             *f = &*f / &total_weight;
-            //println!("{:#?}", f);
+            //println!(" => {}", Self::frac_to_f64(f));
         }
         let sum = res.iter().fold(Frac::zero(), |a, b| &a + b);
         assert_eq!(sum, Frac::one());
