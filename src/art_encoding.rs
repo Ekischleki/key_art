@@ -40,7 +40,7 @@ impl<'a> EncodingArt<'a> {
             }
         }
         if &total_weight == &Frac::zero() {
-            return Frac::zero();
+            return Frac::from_usize(1, 3);
         }
         &total_val / &total_weight
     }
@@ -284,7 +284,7 @@ pub fn gen_encoding(bytes: &[u8], skip_length_check: bool) -> Result<String, &'s
         return Err("Byte length is too big");
     }
     let bytes = [[bytes.len() as u8].as_slice(), bytes].concat();
-    for size in 1..(if skip_length_check { 999999 } else { 32 }) {
+    for size in 5..(if skip_length_check { 999999 } else { 32 }) {
         let encoder = EncodingArt::new(0, InformationStream::new(&bytes));
         let img = encoder.encode_image(size);
         let mut r = EncodingArt::decode_img(&img);
